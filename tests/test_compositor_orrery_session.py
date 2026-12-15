@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 from panopticon.compositor.model import DesktopObservation, DesktopState
 from panopticon.compositor.orrery.session import OrreryClient, OrrerySession
@@ -23,6 +24,7 @@ from tests.test_compositor_niri_session import _frames_from
 
 _WEB = ctx("c1", 1, "web")
 _CODE = ctx("c2", 2, "code")
+_CAPTURE = Path(__file__).parent / "fixtures" / "orrery" / "capture-0.ndjson"
 
 
 async def _observe(*events) -> list[DesktopObservation]:
@@ -131,4 +133,25 @@ async def test_client_subscribes_to_what_the_projection_reads(tmp_path):
             "cmd": "subscribe",
             "events": ["focus", "window_title", "window_changed", "context_renamed"],
         }
+    ]
+
+
+async def test_a_real_stream_gives_what_its_script_did():
+    """The script is in ``fixtures/orrery/PROVENANCE.md``."""
+    lines = _CAPTURE.read_text().splitlines()
+    seen = await _observe(*map(json.loads, lines))
+    assert [
+        (o.event, o.state.window.title if o.state.window else None, o.state.workspace)
+        for o in seen
+    ] == [
+        ("snapshot", None, "1"),
+        ("window_focus", "red", "1"),
+        ("workspace_focus", "red", "alpha"),
+        ("window_focus", None, "beta"),
+        ("window_focus", "blue", "beta"),
+        ("window_focus", "green", "beta"),
+        ("window_title", "lime", "beta"),
+        ("window_focus", "red", "alpha"),
+        ("workspace_focus", "red", "beta"),
+        ("window_focus", "lime", "beta"),
     ]

@@ -14,7 +14,7 @@ event stream. Nothing is deployed by these tasks.
 | 2 projection | done |
 | 3 protocol, session, client | done |
 | 4 detection, CLI, docs | done |
-| 5 golden capture | |
+| 5 golden capture | done |
 | 6 live check | |
 
 After each task: gate (`just check`), commit `feat(IMP-007): …`, then update
@@ -221,3 +221,4 @@ Declined:
 - **2** Matches on the two focus shapes with one `case`; the locked and layer flags are not read, since a null `window` already says it.
 - **3** No separate protocol test: the client test checks the exact request, and `test_compositor_ndjson.py` the stream. Equivalence test goes with task 4.
 - **4** `_reachable` replaces the niri and umbriel probe bodies; the three `_probe_*` names stay because the tests stub them.
+- **5** Driver and recorder are kept beside the fixture. Run orrery's fixtures from a clean export, not the working checkout.

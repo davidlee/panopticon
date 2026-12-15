@@ -11,8 +11,8 @@ event stream. Nothing is deployed by these tasks.
 | 0 stale focus (ISS-005) | done, `284212f` |
 | 0b backoff resets on the first observation | done |
 | 1 shared line stream | done |
-| 2 projection | |
-| 3 protocol, session, client | |
+| 2 projection | done |
+| 3 protocol, session, client | done |
 | 4 detection, CLI, docs | |
 | 5 golden capture | |
 | 6 live check | |
@@ -218,3 +218,5 @@ Declined:
 ## Notes
 - **0b** `process_session` takes `on_connected`, called before the first observation is written.
 - **1** `ndjson.frames` raises `ConnectionError` for any line without `event`, not only the first. `umbriel/protocol.py` is now its socket, its request and two thin calls.
+- **2** Matches on the two focus shapes with one `case`; the locked and layer flags are not read, since a null `window` already says it.
+- **3** No separate protocol test: the client test checks the exact request, and `test_compositor_ndjson.py` the stream. Equivalence test goes with task 4.

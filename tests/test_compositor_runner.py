@@ -226,3 +226,48 @@ async def test_run_watcher_clears_current_state_on_disconnect(tmp_path):
         with pytest.raises(asyncio.CancelledError):
             await run_watcher(client, store, sleep=_cancelling_sleep())
         assert json.loads(store.current_path.read_text()) == DesktopState().to_dict()
+
+
+class LazyClient(FakeClient):
+    """Connects only when its observations are read, as the streaming adapters do."""
+
+    def session(self):
+        attempts = self._attempts
+
+        class Session:
+            async def observations(self):
+                head = attempts.pop(0)
+                if isinstance(head, Exception):
+                    raise head
+                for o in head:
+                    yield o
+
+        @asynccontextmanager
+        async def cm():
+            yield Session()
+
+        return cm()
+
+
+async def test_run_watcher_backs_off_until_an_observation_arrives(tmp_path):
+    """Opening a session proves nothing; only an observation means connected."""
+    client = LazyClient([ConnectionError("a"), [], ConnectionError("b"), [_snapshot()]])
+    sleeps: list[float] = []
+
+    async def fake_sleep(d: float) -> None:
+        sleeps.append(d)
+        if len(sleeps) >= 4:
+            raise asyncio.CancelledError
+
+    with RawStore("desktop", tmp_path) as store:
+        with pytest.raises(asyncio.CancelledError):
+            await run_watcher(client, store, sleep=fake_sleep)
+    assert sleeps == [0.5, 1.0, 2.0, 0.5]  # the snapshot resets it
+    assert [r["event"] for r in _read_lines(tmp_path)] == [
+        "compositor_disconnected",
+        "compositor_disconnected",
+        "compositor_disconnected",
+        "compositor_reconnected",
+        "snapshot",
+        "compositor_disconnected",
+    ]

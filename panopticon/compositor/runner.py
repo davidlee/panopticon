@@ -10,7 +10,8 @@ subtraction — the old ``get_tree`` pull is gone):
   (F3).
 * :func:`run_watcher` is the outer reconnect-with-backoff loop. It owns
   the lifecycle events, now neutral: ``compositor_reconnected`` on a
-  non-first connect and ``compositor_disconnected`` on drop, both routed
+  non-first connect (known by its first observation, which also resets the
+  backoff) and ``compositor_disconnected`` on drop, both routed
   through :func:`~panopticon.compositor.events.encode` (INV-2). The fresh
   session supplies the post-reconnect snapshot. A disconnect also clears the
   current-state file, so no consumer credits the last window (ISS-005).
@@ -77,14 +78,22 @@ async def process_session(
     session: CompositorSession,
     store: RawStore,
     producer: str,
+    on_connected: Callable[[], None] = lambda: None,
 ) -> None:
     """Run one session to completion.
 
     The adapter yields its own snapshot first, then deltas, then EOF.
     Each observation is encoded and written along with the current-state
     file (INV-1). The runner no longer knows how state is acquired.
+
+    ``on_connected`` is called once, before the first observation is written:
+    adapters may connect only when read, so an open session proves nothing.
     """
+    connected = False
     async for obs in session.observations():
+        if not connected:
+            connected = True
+            on_connected()
         log.debug("obs: event=%s", obs.event)
         store.write(encode(obs, producer))
         publish_current(store, obs.state)
@@ -112,17 +121,19 @@ async def run_watcher(
     bo = backoff or Backoff()
     producer = client.producer
     reconnecting = False
+
+    def connected() -> None:
+        if reconnecting:
+            log.info("reconnected to %s", producer)
+            store.write(encode(_lifecycle("compositor_reconnected"), producer))
+        bo.reset()
+
     while True:
         reason: str | None = None
         try:
             log.debug("opening %s session", producer)
             async with client.session() as sess:
-                if reconnecting:
-                    log.info("reconnected to %s", producer)
-                    store.write(encode(_lifecycle("compositor_reconnected"), producer))
-                    reconnecting = False
-                bo.reset()
-                await process_session(sess, store, producer)
+                await process_session(sess, store, producer, connected)
                 reason = "EOF"
         except asyncio.CancelledError:
             raise

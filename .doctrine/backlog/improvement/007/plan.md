@@ -9,7 +9,7 @@ event stream. Nothing is deployed by these tasks.
 | task | state |
 |---|---|
 | 0 stale focus (ISS-005) | done, `284212f` |
-| 0b backoff resets on the first observation | |
+| 0b backoff resets on the first observation | done |
 | 1 shared line stream | |
 | 2 projection | |
 | 3 protocol, session, client | |
@@ -216,3 +216,4 @@ Declined:
   off, and the places are freed by the first snapshot.
 
 ## Notes
+- **0b** `process_session` takes `on_connected`, called before the first observation is written.

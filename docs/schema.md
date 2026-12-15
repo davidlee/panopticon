@@ -20,7 +20,7 @@ Consumers must skip lines whose `v` they don't understand.
 
 - `desktop` — compositor events from the neutral desktop watcher
   (`panopticon-desktop`). Every event also carries a `producer` field naming
-  the live compositor — `sway`, `niri`, or `umbriel`. Running any of them writes
+  the live compositor — `sway`, `niri`, `umbriel`, or `orrery`. Running any of them writes
   `source:"desktop"` (`raw/desktop-*.jsonl`).
 - `firefox` — active-tab attention events from the Firefox WebExtension
   via `panopticon-firefox-host`.
@@ -35,10 +35,10 @@ Consumers must skip lines whose `v` they don't understand.
 
 Emitted by the neutral watcher (`panopticon-desktop`) over any compositor
 adapter. Every event carries `source:"desktop"` plus a `producer` (`sway`,
-`niri`, or `umbriel`) and, where a window is involved, `window_id`, `app_id`,
+`niri`, `umbriel`, or `orrery`) and, where a window is involved, `window_id`, `app_id`,
 `pid`, `title`, `workspace`, and `output` (null-valued keys are omitted).
 `window_id` is the compositor's window handle — an integer for sway/niri, or an
-opaque string for umbriel (which identifies windows by string id). Consumers
+opaque string for umbriel and orrery (which identify windows by string id). Consumers
 must treat it as an opaque token, not an integer.
 
 Common to both adapters:
@@ -81,6 +81,19 @@ per-window events. Its `window_id` is an opaque string.
 > long as focus stays on the layer surface (bounded for a transient launcher,
 > potentially unbounded for a persistent layer shell). No downstream invariant
 > depends on it; the over-count is the only effect.
+
+The Orrery adapter also emits only the common events. Orrery is a window manager
+on river whose windows belong to *contexts* rather than to outputs:
+
+- `workspace` is the context's name; for an unnamed one its position, which can
+  shift as contexts open, close and change places; for the unnamed pinned context
+  or a pad, its role (`pinned`, `pad`).
+- `pid` and `output` are never present: its event stream has neither.
+- While the session is locked, or a layer surface such as a launcher has the
+  keyboard, `window_focus` has no window. That closes the focus segment.
+
+`current/desktop.json` holds the latest state in the same fields, with nulls. All
+of them are null while no compositor is being watched.
 
 ## Firefox events
 

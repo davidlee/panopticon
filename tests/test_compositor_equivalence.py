@@ -35,10 +35,13 @@ from __future__ import annotations
 
 from panopticon.compositor.model import DesktopObservation
 from panopticon.compositor.niri.session import NiriSession
+from panopticon.compositor.orrery.session import OrrerySession
 from panopticon.compositor.sway.project import IpcEvent
 from panopticon.compositor.sway.session import SwaySession
 from panopticon.compositor.umbriel.session import UmbrielSession
 from tests.niri_wire import win, windows_changed, workspaces_changed, ws
+from tests.orrery_wire import ctx, focus, snapshot
+from tests.orrery_wire import win as owin
 from tests.test_compositor_niri_session import _frames_from
 from tests.test_compositor_sway_session import _events_from, _get_tree_returning, _tree
 from tests.umbriel_wire import win as uwin
@@ -170,3 +173,22 @@ async def test_niri_sway_and_umbriel_cross_output_switch_land_equivalently():
     assert niri[-1].state.window.window_id == sway[-1].state.window.window_id == 102
     assert umbriel[-1].state.window.window_id == "wb"
     assert umbriel[-1].state.window.app_id == "firefox"
+
+
+async def test_orrery_lands_the_same_switch_without_outputs():
+    """Orrery's ``focus`` has the new window and context together, so it lands
+    directly, as umbriel does. Its stream names no outputs (IMP-007)."""
+    orrery = await _collect(
+        OrrerySession(
+            _frames_from(
+                [
+                    snapshot(owin("wa", app_id="ghostty", title="term"), ctx("c1", 1)),
+                    focus(owin("wb", app_id="firefox", title="web"), ctx("c2", 2)),
+                ]
+            )
+        )
+    )
+    assert [o.event for o in orrery] == ["snapshot", "window_focus"]
+    assert _distinct_workspaces(orrery) == ["1", "2"]
+    assert (orrery[-1].state.window.window_id, orrery[-1].state.window.app_id) == ("wb", "firefox")
+    assert [o.state.output for o in orrery] == [None, None]

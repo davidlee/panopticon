@@ -12,8 +12,6 @@ from typing import Any
 
 from panopticon.compositor import ndjson
 
-ORRERY_SOCKET_ENV = "ORRERY_SOCKET"
-
 # What the projection reads, besides the snapshot that always comes.
 _EVENTS = ["focus", "window_title", "window_changed", "context_renamed"]
 _SUBSCRIBE_REQUEST = json.dumps({"cmd": "subscribe", "events": _EVENTS}).encode() + b"\n"

@@ -1,10 +1,10 @@
 """Compositor detection — resolve a ``--compositor`` choice to an adapter.
 
-:func:`select_client` maps ``auto|sway|niri`` to a
+:func:`select_client` maps one of :data:`COMPOSITORS` to a
 (:class:`~panopticon.compositor.model.CompositorClient`, ``producer``)
 pair. ``auto`` runs a **connect-validated** probe (SPEC-001 D7): for each set
 socket var it attempts a real connect + handshake under a bounded timeout (F-5),
-uses the one that connects, and prefers **niri** when both connect (DL-4). This
+uses the first that connects, in the order niri, sway, umbriel, orrery. This
 retires the RV-001 F-1 ``SWAYSOCK``-presence stand-in.
 
 Adapter imports (``i3ipc`` for sway, the niri stack) are deferred into the
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
 
 from panopticon.compositor.model import CompositorClient
 
@@ -23,9 +24,12 @@ AUTO = "auto"
 SWAY = "sway"
 NIRI = "niri"
 UMBRIEL = "umbriel"
+ORRERY = "orrery"
+COMPOSITORS = (AUTO, SWAY, NIRI, UMBRIEL, ORRERY)
 
 NIRI_SOCKET_ENV = "NIRI_SOCKET"
 SWAY_SOCKET_ENV = "SWAYSOCK"
+ORRERY_SOCKET_ENV = "ORRERY_SOCKET"
 
 # Bound the auto probe so a wedged compositor (socket accepts, handler hung)
 # fails fast instead of stalling startup (F-5).
@@ -40,16 +44,18 @@ def select_client(compositor: str) -> tuple[CompositorClient, str]:
         return _niri_client(), NIRI
     if compositor == UMBRIEL:
         return _umbriel_client(), UMBRIEL
+    if compositor == ORRERY:
+        return _orrery_client(), ORRERY
     if compositor == AUTO:
         return _auto_select()
     raise ValueError(f"unknown compositor: {compositor!r}")
 
 
 def _auto_select() -> tuple[CompositorClient, str]:
-    """Connect-validated D7 resolution: probe niri, then sway, then umbriel.
+    """Connect-validated D7 resolution: probe niri, sway, umbriel, then orrery.
 
     Only a *resolvable* socket is probed; the first that connects wins, in the
-    fixed total order niri > sway > umbriel (DL-4 / DL-8). umbriel's derived path
+    fixed total order niri > sway > umbriel > orrery (DL-4 / DL-8). umbriel's derived path
     is eligible only when it resolves without fabricating a ``.../umbriel-None.sock``.
     Nothing reachable → raise, listing what was tried.
     """
@@ -73,21 +79,35 @@ def _auto_select() -> tuple[CompositorClient, str]:
         if _probe_umbriel(umbriel_sock):
             return _umbriel_client(), UMBRIEL
 
+    orrery_sock = os.environ.get(ORRERY_SOCKET_ENV)
+    if orrery_sock:
+        tried.append(f"{ORRERY_SOCKET_ENV}={orrery_sock}")
+        if _probe_orrery(orrery_sock):
+            return _orrery_client(), ORRERY
+
     detail = ", ".join(tried) if tried else "no compositor socket set"
     raise RuntimeError(
         f"--compositor auto found no reachable compositor (tried: {detail}); "
-        "pass --compositor sway|niri|umbriel explicitly, or check the socket is live"
+        f"pass --compositor {'|'.join(COMPOSITORS[1:])} explicitly, or check the socket is live"
     )
 
 
-def _probe_niri(sock_path: str) -> bool:
-    """Connect-validate niri via the event-stream handshake (bounded, F-5)."""
-    from panopticon.compositor.niri import protocol
+def _reachable(probe: Callable[..., Awaitable[bool]], sock_path: str) -> bool:
+    """Run an adapter's connect-validating ``probe``, bounded (F-5)."""
+
+    async def _try() -> bool:
+        return await probe(sock_path, connect_timeout=_PROBE_TIMEOUT)
 
     try:
-        return asyncio.run(protocol.probe(sock_path, connect_timeout=_PROBE_TIMEOUT))
-    except Exception:  # any connect/timeout/ack failure → not reachable
+        return asyncio.run(_try())
+    except Exception:  # refused, timed out, or not the stream expected
         return False
+
+
+def _probe_niri(sock_path: str) -> bool:
+    from panopticon.compositor.niri import protocol
+
+    return _reachable(protocol.probe, sock_path)
 
 
 def _probe_sway(sock_path: str) -> bool:
@@ -132,13 +152,15 @@ def _close_i3ipc(conn: object) -> None:
 
 
 def _probe_umbriel(sock_path: str) -> bool:
-    """Connect-validate umbriel via the subscribe round-trip (bounded, F-5)."""
     from panopticon.compositor.umbriel import protocol
 
-    try:
-        return asyncio.run(protocol.probe(sock_path, connect_timeout=_PROBE_TIMEOUT))
-    except Exception:  # any connect/timeout/empty failure → not reachable
-        return False
+    return _reachable(protocol.probe, sock_path)
+
+
+def _probe_orrery(sock_path: str) -> bool:
+    from panopticon.compositor.orrery import protocol
+
+    return _reachable(protocol.probe, sock_path)
 
 
 def _umbriel_auto_socket() -> str | None:
@@ -192,3 +214,14 @@ def _umbriel_client() -> CompositorClient:
             f"$XDG_RUNTIME_DIR and $WAYLAND_DISPLAY to derive it; {exc.args[0]} is not set"
         ) from exc
     return UmbrielClient(sock)
+
+
+def _orrery_client() -> CompositorClient:
+    from panopticon.compositor.orrery.session import OrreryClient
+
+    sock = os.environ.get(ORRERY_SOCKET_ENV)
+    if not sock:
+        raise RuntimeError(
+            f"--compositor orrery requires ${ORRERY_SOCKET_ENV}; it is not set"
+        )
+    return OrreryClient(sock)

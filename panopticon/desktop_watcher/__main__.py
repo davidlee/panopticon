@@ -1,6 +1,6 @@
 """Entrypoint for ``panopticon-desktop``.
 
-Resolves ``--compositor auto|sway|niri`` to an adapter via
+Resolves ``--compositor`` to an adapter via
 :func:`~panopticon.compositor.detect.select_client`, wires it into the
 neutral :func:`~panopticon.compositor.runner.run_watcher`, and writes the
 ``source:"desktop"`` stream to ``raw/desktop-*.jsonl`` +
@@ -19,7 +19,7 @@ import signal
 from pathlib import Path
 
 from panopticon.cli import configure_logging
-from panopticon.compositor.detect import select_client
+from panopticon.compositor.detect import AUTO, COMPOSITORS, select_client
 from panopticon.compositor.model import DesktopState
 from panopticon.compositor.runner import publish_current, run_watcher
 from panopticon.store import RawStore
@@ -32,8 +32,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--compositor",
-        choices=["auto", "sway", "niri", "umbriel"],
-        default="auto",
+        choices=COMPOSITORS,
+        default=AUTO,
         help="which compositor adapter to use; 'auto' probes for a live one "
         "(default: auto)",
     )

@@ -23,8 +23,9 @@ def test_parse_args_compositor_sway():
     assert parse_args(["--compositor", "sway"]).compositor == "sway"
 
 
-def test_parse_args_compositor_umbriel():
-    assert parse_args(["--compositor", "umbriel"]).compositor == "umbriel"
+@pytest.mark.parametrize("name", ["umbriel", "orrery"])
+def test_parse_args_compositor(name):
+    assert parse_args(["--compositor", name]).compositor == name
 
 
 def test_parse_args_rejects_unknown_compositor():

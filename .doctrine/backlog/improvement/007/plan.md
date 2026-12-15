@@ -13,7 +13,7 @@ event stream. Nothing is deployed by these tasks.
 | 1 shared line stream | done |
 | 2 projection | done |
 | 3 protocol, session, client | done |
-| 4 detection, CLI, docs | |
+| 4 detection, CLI, docs | done |
 | 5 golden capture | |
 | 6 live check | |
 
@@ -220,3 +220,4 @@ Declined:
 - **1** `ndjson.frames` raises `ConnectionError` for any line without `event`, not only the first. `umbriel/protocol.py` is now its socket, its request and two thin calls.
 - **2** Matches on the two focus shapes with one `case`; the locked and layer flags are not read, since a null `window` already says it.
 - **3** No separate protocol test: the client test checks the exact request, and `test_compositor_ndjson.py` the stream. Equivalence test goes with task 4.
+- **4** `_reachable` replaces the niri and umbriel probe bodies; the three `_probe_*` names stay because the tests stub them.

@@ -14,12 +14,14 @@ import pytest
 from panopticon.compositor import detect
 from panopticon.compositor.detect import select_client
 from panopticon.compositor.niri.session import NiriClient
+from panopticon.compositor.orrery.session import OrreryClient
 from panopticon.compositor.sway._i3ipc import I3ipcSwayClient
 from panopticon.compositor.umbriel.session import UmbrielClient
 
 _NIRI_SOCK = "/run/user/1000/niri.sock"
 _SWAY_SOCK = "/run/user/1000/sway-ipc.sock"
 _UMBRIEL_SOCK = "/run/user/1000/umbriel.sock"
+_ORRERY_SOCK = "/run/user/1000/orrery.sock"
 
 
 @pytest.fixture(autouse=True)
@@ -29,14 +31,24 @@ def _clear_sockets(monkeypatch):
     Clears umbriel's derivation vars too, so the niri/sway tests never
     accidentally auto-probe umbriel from a leaked host ``$XDG_RUNTIME_DIR`` /
     ``$WAYLAND_DISPLAY`` (behaviour-preservation of the pre-umbriel suite)."""
-    for var in ("NIRI_SOCKET", "SWAYSOCK", "UMBRIEL_SOCKET", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY"):
+    for var in (
+        "NIRI_SOCKET",
+        "SWAYSOCK",
+        "UMBRIEL_SOCKET",
+        "ORRERY_SOCKET",
+        "XDG_RUNTIME_DIR",
+        "WAYLAND_DISPLAY",
+    ):
         monkeypatch.delenv(var, raising=False)
 
 
-def _stub_probes(monkeypatch, *, niri: bool, sway: bool, umbriel: bool = False):
+def _stub_probes(
+    monkeypatch, *, niri: bool, sway: bool, umbriel: bool = False, orrery: bool = False
+):
     monkeypatch.setattr(detect, "_probe_niri", lambda _sock: niri)
     monkeypatch.setattr(detect, "_probe_sway", lambda _sock: sway)
     monkeypatch.setattr(detect, "_probe_umbriel", lambda _sock: umbriel)
+    monkeypatch.setattr(detect, "_probe_orrery", lambda _sock: orrery)
 
 
 def test_select_client_sway_returns_sway_client_and_producer():
@@ -196,3 +208,39 @@ def test_select_client_auto_derived_socket_eligible_when_both_env_set(monkeypatc
     client, producer = select_client("auto")
     assert isinstance(client, UmbrielClient)
     assert producer == "umbriel"
+
+
+# ---- orrery (IMP-007) -------------------------------------------------------
+
+
+def test_select_client_orrery_from_env(monkeypatch):
+    monkeypatch.setenv("ORRERY_SOCKET", _ORRERY_SOCK)
+    client, producer = select_client("orrery")
+    assert isinstance(client, OrreryClient)
+    assert producer == client.producer == "orrery"
+
+
+def test_select_client_orrery_without_socket_raises():
+    with pytest.raises(RuntimeError, match="ORRERY_SOCKET"):
+        select_client("orrery")
+
+
+def test_select_client_auto_reaches_orrery_when_only_it_connects(monkeypatch):
+    monkeypatch.setenv("UMBRIEL_SOCKET", _UMBRIEL_SOCK)
+    monkeypatch.setenv("ORRERY_SOCKET", _ORRERY_SOCK)
+    _stub_probes(monkeypatch, niri=False, sway=False, umbriel=False, orrery=True)
+    assert select_client("auto")[1] == "orrery"
+
+
+def test_select_client_auto_prefers_umbriel_to_orrery(monkeypatch):
+    monkeypatch.setenv("UMBRIEL_SOCKET", _UMBRIEL_SOCK)
+    monkeypatch.setenv("ORRERY_SOCKET", _ORRERY_SOCK)
+    _stub_probes(monkeypatch, niri=False, sway=False, umbriel=True, orrery=True)
+    assert select_client("auto")[1] == "umbriel"
+
+
+def test_select_client_auto_lists_an_unreachable_orrery(monkeypatch, tmp_path):
+    """The real probe, against a socket that is not there."""
+    monkeypatch.setenv("ORRERY_SOCKET", str(tmp_path / "gone.sock"))
+    with pytest.raises(RuntimeError, match="ORRERY_SOCKET=.*gone.sock"):
+        select_client("auto")

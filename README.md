@@ -21,7 +21,7 @@ default and has its own local gate, configuration and timer.
 
 | Source | Captured information | What it gives SATAN |
 |---|---|---|
-| Desktop: Sway, Niri or Umbriel | Window focus, application, title, workspace and output, through compositor IPC | Current focus and time spent in applications |
+| Desktop: Sway, Niri, Umbriel or Orrery | Window focus, application, title, workspace and output (not from Orrery), through compositor IPC | Current focus and time spent in applications |
 | Firefox attention | Active tabs, redacted URLs, titles, navigation, browser focus and idle signals | Recent browser attention and time by domain |
 | Firefox page content | Mozilla Readability extraction after 30 seconds of dwell or an explicit right-click action | Searchable text of pages I visited |
 | Keyboard and pointer activity | Per minute: key presses (not modifiers or autorepeat), seconds with typing, seconds with pointer activity; keys per focused window (app and title). Read from evdev, so any compositor. A live rate on a local socket | Typing versus reading versus idle; typing rate per app and window; a rate for a status bar |
@@ -35,7 +35,7 @@ currently intersect browser spans with compositor focus spans.
 ## How it fits together
 
 ```text
- Sway / Niri / Umbriel
+ Sway / Niri / Umbriel / Orrery
           │
  panopticon-desktop ──┬──▶ raw/desktop-*
                      └──▶ current/desktop.json
@@ -59,7 +59,7 @@ currently intersect browser spans with compositor focus spans.
 The desktop watcher reconnects with exponential backoff. Its adapters emit
 one normalized `desktop` stream, retaining `producer` to distinguish the
 compositor. Auto-detection probes live sockets in the order Niri, Sway,
-Umbriel; `--compositor` overrides it. The executable `panopticon-sway` remains
+Umbriel, Orrery; `--compositor` overrides it. The executable `panopticon-sway` remains
 a Sway wrapper, and the deployed desktop service retains the name
 `panopticon-sway`.
 
@@ -179,7 +179,7 @@ implemented.
 
 ## Run it
 
-You need Linux with Sway, Niri or Umbriel for desktop capture, and Firefox with
+You need Linux with Sway, Niri, Umbriel or Orrery for desktop capture, and Firefox with
 the extension for browser capture. The Python package requires Python 3.12+.
 
 ```sh

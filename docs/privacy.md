@@ -4,8 +4,8 @@ What panopticon captures, where the boundaries are.
 
 ## Desktop watcher
 
-Covers the compositor metadata captured by `panopticon-desktop` on either
-supported compositor — Sway and Niri alike.
+Covers the compositor metadata captured by `panopticon-desktop` on any
+supported compositor: Sway, Niri, Umbriel or Orrery.
 
 Captures (compositor metadata only):
 

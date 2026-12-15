@@ -15,7 +15,7 @@ event stream. Nothing is deployed by these tasks.
 | 3 protocol, session, client | done |
 | 4 detection, CLI, docs | done |
 | 5 golden capture | done |
-| 6 live check | |
+| 6 live check | part done |
 
 After each task: gate (`just check`), commit `feat(IMP-007): …`, then update
 this table and § Notes.
@@ -222,3 +222,4 @@ Declined:
 - **3** No separate protocol test: the client test checks the exact request, and `test_compositor_ndjson.py` the stream. Equivalence test goes with task 4.
 - **4** `_reachable` replaces the niri and umbriel probe bodies; the three `_probe_*` names stay because the tests stub them.
 - **5** Driver and recorder are kept beside the fixture. Run orrery's fixtures from a clean export, not the working checkout.
+- **6** `auto` finds the running orrery, from the checkout and from `nix build .#panopticon`: snapshot with the right context, state cleared at shutdown. No live focus change was seen (nobody switched windows meanwhile); the golden capture covers those. Left for after deployment: focus and titles live, lock, launcher, an orrery restart.

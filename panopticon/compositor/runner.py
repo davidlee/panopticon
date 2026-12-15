@@ -12,7 +12,8 @@ subtraction — the old ``get_tree`` pull is gone):
   the lifecycle events, now neutral: ``compositor_reconnected`` on a
   non-first connect and ``compositor_disconnected`` on drop, both routed
   through :func:`~panopticon.compositor.events.encode` (INV-2). The fresh
-  session supplies the post-reconnect snapshot.
+  session supplies the post-reconnect snapshot. A disconnect also clears the
+  current-state file, so no consumer credits the last window (ISS-005).
 
 :class:`Backoff` (relocated from the retired ``sway_watcher.ipc``) lives
 here — the only reconnect primitive the neutral core needs.
@@ -67,6 +68,11 @@ class Backoff:
         self._next = self._initial
 
 
+def publish_current(store: RawStore, state: DesktopState) -> None:
+    """Publish ``state`` as the current-state file; an empty one clears it."""
+    store.write_current(state.to_dict())
+
+
 async def process_session(
     session: CompositorSession,
     store: RawStore,
@@ -81,7 +87,7 @@ async def process_session(
     async for obs in session.observations():
         log.debug("obs: event=%s", obs.event)
         store.write(encode(obs, producer))
-        store.write_current(obs.state.to_dict())
+        publish_current(store, obs.state)
 
 
 def _lifecycle(event: str, reason: str | None = None) -> DesktopObservation:
@@ -124,5 +130,6 @@ async def run_watcher(
             reason = str(exc) or exc.__class__.__name__
         log.warning("%s disconnected: %s", producer, reason)
         store.write(encode(_lifecycle("compositor_disconnected", reason), producer))
+        publish_current(store, DesktopState())
         reconnecting = True
         await sleep(bo.next())

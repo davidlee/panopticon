@@ -217,3 +217,12 @@ async def test_run_watcher_backoff_resets_after_success(tmp_path):
         store.close()
     # First disconnect → 0.5; success resets; second disconnect → 0.5 again.
     assert sleeps == [0.5, 0.5, 1.0]
+
+
+async def test_run_watcher_clears_current_state_on_disconnect(tmp_path):
+    """A dropped compositor leaves no focused window for consumers (ISS-005)."""
+    client = FakeClient([[_snapshot()]])
+    with RawStore("desktop", tmp_path) as store:
+        with pytest.raises(asyncio.CancelledError):
+            await run_watcher(client, store, sleep=_cancelling_sleep())
+        assert json.loads(store.current_path.read_text()) == DesktopState().to_dict()

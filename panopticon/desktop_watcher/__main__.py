@@ -5,6 +5,9 @@ Resolves ``--compositor auto|sway|niri`` to an adapter via
 neutral :func:`~panopticon.compositor.runner.run_watcher`, and writes the
 ``source:"desktop"`` stream to ``raw/desktop-*.jsonl`` +
 ``current/desktop.json``. Installs signal handlers for graceful shutdown.
+
+The current-state file names no window while nothing is being watched: it is
+cleared at start, before a compositor is found, and at shutdown (ISS-005).
 """
 
 from __future__ import annotations
@@ -17,7 +20,8 @@ from pathlib import Path
 
 from panopticon.cli import configure_logging
 from panopticon.compositor.detect import select_client
-from panopticon.compositor.runner import run_watcher
+from panopticon.compositor.model import DesktopState
+from panopticon.compositor.runner import publish_current, run_watcher
 from panopticon.store import RawStore
 
 
@@ -54,14 +58,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     configure_logging(args.verbose)
 
-    client, _producer = select_client(args.compositor)
-    store = RawStore("desktop", args.state_dir)
-    try:
-        _run(client, store)
-    except KeyboardInterrupt:
-        return 130
-    finally:
-        store.close()
+    with RawStore("desktop", args.state_dir) as store:
+        publish_current(store, DesktopState())
+        client, _producer = select_client(args.compositor)
+        try:
+            _run(client, store)
+        except KeyboardInterrupt:
+            return 130
+        finally:
+            publish_current(store, DesktopState())
     return 0
 
 

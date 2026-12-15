@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
+from panopticon.compositor.model import DesktopState, WindowRef
 from panopticon.desktop_watcher.__main__ import main, parse_args
+from panopticon.store import RawStore
 
 # ---- parse_args ----
 
@@ -74,3 +77,29 @@ def test_main_sway_wires_store_no_compat_alias(monkeypatch, tmp_path):
     assert rc == 0
     assert captured == {"producer": "sway", "source": "desktop"}
     assert not (tmp_path / "current" / "sway.json").exists()
+
+
+# ---- current state while no compositor is watched (ISS-005) ----
+
+_FOCUSED = DesktopState(WindowRef(1, "firefox", 2, "MDN"), "web", "DP-1").to_dict()
+
+
+def _current(root: Path) -> dict:
+    return json.loads(RawStore("desktop", root).current_path.read_text())
+
+
+def test_main_clears_stale_current_state_when_no_compositor_is_found(monkeypatch, tmp_path):
+    RawStore("desktop", tmp_path).write_current(_FOCUSED)
+    monkeypatch.delenv("NIRI_SOCKET", raising=False)
+    with pytest.raises(RuntimeError, match="NIRI_SOCKET"):
+        main(["--compositor", "niri", "--state-dir", str(tmp_path)])
+    assert _current(tmp_path) == DesktopState().to_dict()
+
+
+def test_main_clears_current_state_on_shutdown(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        "panopticon.desktop_watcher.__main__._run",
+        lambda _client, store: store.write_current(_FOCUSED),
+    )
+    assert main(["--compositor", "sway", "--state-dir", str(tmp_path)]) == 0
+    assert _current(tmp_path) == DesktopState().to_dict()

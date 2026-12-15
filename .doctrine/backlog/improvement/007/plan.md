@@ -15,7 +15,7 @@ event stream. Nothing is deployed by these tasks.
 | 3 protocol, session, client | done |
 | 4 detection, CLI, docs | done |
 | 5 golden capture | done |
-| 6 live check | part done |
+| 6 live check | done; three cases not seen live (§ Notes) |
 
 After each task: gate (`just check`), commit `feat(IMP-007): …`, then update
 this table and § Notes.
@@ -223,3 +223,4 @@ Declined:
 - **4** `_reachable` replaces the niri and umbriel probe bodies; the three `_probe_*` names stay because the tests stub them.
 - **5** Driver and recorder are kept beside the fixture. Run orrery's fixtures from a clean export, not the working checkout.
 - **6** `auto` finds the running orrery, from the checkout and from `nix build .#panopticon`: snapshot with the right context, state cleared at shutdown. No live focus change was seen (nobody switched windows meanwhile); the golden capture covers those. Left for after deployment: focus and titles live, lock, launcher, an orrery restart.
+- **6, deployed** 2026-12-16 10:39. Ten minutes of `raw/desktop-2026-12-16.jsonl`: one snapshot, 56 focus and 38 title changes from orrery, over five app ids and two contexts (`postal`, `config`); no service restarts; focus segments derived. Keyrate credits keys to the focused window again. Resolved without having seen a lock, a launcher or an orrery restart live: tests cover the null window and the reconnect. Raise an issue if one is recorded wrongly.

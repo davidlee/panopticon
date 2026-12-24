@@ -11,7 +11,7 @@ from panopticon.firefox_host import protocol
 
 def test_picker(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setenv("PANOPTICON_TABS", "1")
+    monkeypatch.delenv("PANOPTICON_TABS", raising=False)
     host = subprocess.Popen(
         [sys.executable, "-m", "panopticon.firefox_host", "--root", str(tmp_path)],
         stdin=subprocess.PIPE,

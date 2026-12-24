@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
 def _cmd_run(args: argparse.Namespace) -> int:
     root = args.root or state_dir()
     with RawStore(source="firefox", root=root) as store:
-        bridge = Bridge(sys.stdout.buffer) if os.getenv("PANOPTICON_TABS") == "1" else None
+        bridge = Bridge(sys.stdout.buffer)
         try:
             run_loop(
                 sys.stdin.buffer,
@@ -57,8 +56,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 record_file_urls=args.record_file_urls,
             )
         finally:
-            if bridge:
-                bridge.close()
+            bridge.close()
     return 0
 
 

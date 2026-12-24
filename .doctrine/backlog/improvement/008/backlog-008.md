@@ -27,5 +27,5 @@ Firefox 163.0b1 with a disposable web-ext profile on headless River accepted suc
 ## Proposed sequence and acceptance
 
 1. Preserve Foxmacs ownership. Clearing a disposable prefix also erased the pre-existing Foxmacs label. Orrery independently demonstrated read-only targeting with duplicate titles using a stand-in CLI.
-2. Test the opt-in socket through real framed messages, including redaction, failed focus, disconnect and storage isolation. Reject oversized listings instead of truncating them. Ignore refused stale endpoints.
+2. Test the socket advertised on picker-ready through real framed messages, including redaction, failed focus, disconnect and storage isolation. Reject oversized listings instead of truncating them. Ignore refused stale endpoints.
 3. Verify the paired CLI and extension on disposable Firefox and headless River, including duplicate titles and seat focus through Orrery. Run just check. Keep live rollout separate.

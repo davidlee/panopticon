@@ -1,4 +1,4 @@
-"""Opt-in live tab bridge. Only the native host reads Firefox stdin."""
+"""Live tab bridge. Only the native host reads Firefox stdin."""
 
 import argparse
 import asyncio

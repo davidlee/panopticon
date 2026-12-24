@@ -167,3 +167,23 @@ notification; stop the host and extract → "No reply" notification.
   from before 0.3.0 never replies, so manual sends end in "No reply".
 - Active-tab state is mirrored to `browser.storage.session` so suspend
   cycles don't drop the active tab.
+
+## Live tab picker (opt-in)
+
+Pair extension 0.3.2 with a host built from the same checkout. Set
+`PANOPTICON_TABS=1` in the native host wrapper. The CLI and host must share
+a private, user-owned `XDG_RUNTIME_DIR`. Other processes running as that user
+can list eligible tab titles and redacted URLs and activate listed tabs.
+The bridge keeps its inventory in memory. Normal capture rules apply to activation.
+
+Run `panopticon tabs --json`, then `panopticon focus-tab ID --json` with
+an opaque id from the list. Refresh after reconnect. Private, hidden and
+non-HTTP(S) tabs are excluded. Each profile has a 512 KiB listing limit,
+with 4 MiB total and a two-second CLI deadline. Errors exit nonzero.
+A timed-out focus may already have taken effect.
+
+Firefox selection and a focus request are separate from compositor focus.
+Check foxmacs_tagged, require exactly one Firefox window matching the leading
+`[ff:<window_id>] ` including the space, then verify seat focus. Panopticon
+never sets title prefixes. Remove the opt-in from the host environment and
+restart the host to disable the socket. Older hosts continue capture only.

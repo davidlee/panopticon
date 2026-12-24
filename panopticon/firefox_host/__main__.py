@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,8 @@ from panopticon.firefox_host import protocol, validate
 from panopticon.ingest.content import ContentStore, content_dir, content_hash, shard_path
 from panopticon.schema import make_event
 from panopticon.store import RawStore, state_dir
+
+from .picker import Bridge
 
 log = logging.getLogger("panopticon.firefox_host")
 
@@ -44,12 +47,18 @@ def main(argv: list[str] | None = None) -> int:
 def _cmd_run(args: argparse.Namespace) -> int:
     root = args.root or state_dir()
     with RawStore(source="firefox", root=root) as store:
-        run_loop(
-            sys.stdin.buffer,
-            store,
-            reply=sys.stdout.buffer,
-            record_file_urls=args.record_file_urls,
-        )
+        bridge = Bridge(sys.stdout.buffer) if os.getenv("PANOPTICON_TABS") == "1" else None
+        try:
+            run_loop(
+                sys.stdin.buffer,
+                store,
+                reply=sys.stdout.buffer,
+                bridge=bridge,
+                record_file_urls=args.record_file_urls,
+            )
+        finally:
+            if bridge:
+                bridge.close()
     return 0
 
 
@@ -76,6 +85,7 @@ def run_loop(
     store: RawStore,
     *,
     reply: BinaryIO | None = None,
+    bridge: Bridge | None = None,
     record_file_urls: bool = False,
 ) -> None:
     """Read framed messages from ``stdin`` until EOF and append to ``store``.
@@ -97,6 +107,13 @@ def run_loop(
             continue
         if msg is None:
             return
+        if msg.get("type") in ("picker-ready", "picker-result"):
+            if bridge:
+                try:
+                    bridge.receive(msg)
+                except (OSError, KeyError):
+                    log.warning("picker unavailable")
+            continue
         try:
             event_name, ts, fields = validate.validate_and_redact(
                 msg, record_file_urls=record_file_urls
@@ -110,7 +127,12 @@ def run_loop(
             content_id = fields.pop("id", None)
             outcome = _handle_content_extracted(ct_root, ts, fields)
             if reply is not None and trigger == "manual" and content_id is not None:
-                _write_reply(reply, content_path_reply(content_id, outcome))
+                payload = content_path_reply(content_id, outcome)
+                if bridge:
+                    with bridge.lock:
+                        _write_reply(reply, payload)
+                else:
+                    _write_reply(reply, payload)
             continue
 
         store.write(make_event("firefox", event_name, ts=ts, **fields))

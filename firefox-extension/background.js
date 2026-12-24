@@ -69,6 +69,7 @@ function connect() {
     port = browser.runtime.connectNative(HOST_NAME);
     connectedAt = Date.now();
     port.onMessage.addListener(onHostMessage);
+    attachPicker(port);
     port.onDisconnect.addListener(() => {
       const err = port && port.error;
       console.warn("[panopticon] native host disconnected", err);

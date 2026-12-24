@@ -19,6 +19,7 @@ dev = [
 ]
 
 [project.scripts]
+panopticon = "panopticon.firefox_host.picker:main"
 panopticon-desktop = "panopticon.desktop_watcher.__main__:main"
 panopticon-sway = "panopticon.sway_watcher.__main__:main"
 panopticon-segmentize = "panopticon.segmentizer.__main__:main"

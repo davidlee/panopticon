@@ -15,6 +15,16 @@ from . import protocol
 from .validate import redact_url
 
 
+def search_options(text, start, limit):
+    if not isinstance(text, str) or len(text) > 4096:
+        raise ValueError
+    if type(start) is not int or not 0 <= start <= 8640000000000000:
+        raise ValueError
+    if type(limit) is not int or not 1 <= limit <= 1000:
+        raise ValueError
+    return dict(text=text, startTime=start, maxResults=limit)
+
+
 def directory():
     root = Path(os.environ["XDG_RUNTIME_DIR"])
     path = root / "panopticon-tabs"
@@ -87,13 +97,22 @@ class Bridge:
                 req = json.loads(await reader.readline())
                 op = req["op"]
                 token = req["token"]
-                if op not in ("tabs", "focus-tab") or not isinstance(token, str) or len(token) > 64:
+                if not isinstance(token, str) or len(token) > 64:
                     return
                 if len(self.pending) >= 4:
                     return
+                options = {}
+                if op == "history-search":
+                    options = search_options(req["text"], req["startTime"], req["maxResults"])
+                elif op == "history-select":
+                    if type(req["newWindow"]) is not bool:
+                        return
+                    options = dict(newWindow=req["newWindow"])
+                elif op not in ("tabs", "focus-tab"):
+                    return
                 future = self.loop.create_future()
                 self.pending[request_id] = future
-                payload = dict(type="picker", request=request_id, op=op, token=token)
+                payload = dict(type="picker", request=request_id, op=op, token=token, **options)
                 with self.lock:
                     protocol.write_message(self.output, payload)
                 result = await future
@@ -106,10 +125,10 @@ class Bridge:
             writer.close()
 
 
-async def request(path, op, token):
+async def request(path, op, token, **options):
     reader, writer = await asyncio.open_unix_connection(path)
     try:
-        writer.write(json.dumps(dict(op=op, token=token)).encode() + b"\n")
+        writer.write(json.dumps(dict(op=op, token=token, **options)).encode() + b"\n")
         await writer.drain()
         data = bytearray()
         while chunk := await reader.read(65536):
@@ -131,15 +150,20 @@ async def run(args):
 
 async def dispatch(args):
     folder = directory()
-    if args.command == "focus-tab":
+    if args.command in ("focus-tab", "history-select"):
         session, token = args.id.split(".")
         if len(session) != 32 or any(c not in "0123456789abcdef" for c in session):
             raise ValueError
-        result = await request(folder / session, args.command, token)
+        options = {}
+        if args.command == "history-select":
+            options = dict(newWindow=args.new_window)
+        result = await request(folder / session, args.command, token, **options)
         if result["selected"] is not True:
             raise ValueError
         return result
 
+    history = args.command == "history-search"
+    options = search_options(args.text, args.start_time, args.max_results) if history else {}
     paths = list(folder.iterdir())
     if not paths:
         raise ValueError
@@ -147,7 +171,7 @@ async def dispatch(args):
     total = 0
     for path in paths:
         try:
-            tabs = await request(path, "tabs", "")
+            tabs = await request(path, args.command, "", **options)
         except ConnectionRefusedError:
             continue
         total += len(json.dumps(tabs).encode())
@@ -160,6 +184,20 @@ async def dispatch(args):
                 and urlsplit(url).scheme in ("https", "http")
                 and "@" not in urlsplit(url).netloc
             ):
+                if history:
+                    rows.append(
+                        dict(
+                            id=path.name + "." + tab["id"],
+                            title=tab["title"],
+                            url=url,
+                            **{
+                                key: tab[key]
+                                for key in ("lastVisitTime", "visitCount", "typedCount")
+                                if key in tab
+                            },
+                        )
+                    )
+                    continue
                 rows.append(
                     dict(
                         id=path.name + "." + tab["id"],
@@ -172,6 +210,9 @@ async def dispatch(args):
                 )
     if not total:
         raise ValueError
+    if history:
+        rows.sort(key=lambda row: row.get("lastVisitTime", 0), reverse=True)
+        return rows[: args.max_results]
     return rows
 
 
@@ -182,6 +223,15 @@ def main():
     focus = commands.add_parser("focus-tab")
     focus.add_argument("id")
     focus.add_argument("--json", action="store_true", required=True)
+    search = commands.add_parser("history-search")
+    search.add_argument("text", nargs="?", default="")
+    search.add_argument("--start-time", type=int, default=0)
+    search.add_argument("--max-results", type=int, default=200)
+    search.add_argument("--json", action="store_true", required=True)
+    selection = commands.add_parser("history-select")
+    selection.add_argument("id")
+    selection.add_argument("--new-window", action="store_true")
+    selection.add_argument("--json", action="store_true", required=True)
     args = parser.parse_args()
     try:
         print(json.dumps(asyncio.run(run(args)), ensure_ascii=False))

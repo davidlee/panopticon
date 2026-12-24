@@ -37,13 +37,46 @@ function attachPicker(native) {
     return rows;
   }
 
-  async function focus(token) {
+  // Keep original destinations local to this connection, across incremental searches.
+  const destinations = new Map();
+  async function search({text, startTime, maxResults}) {
+    const items = await browser.history.search({text, startTime, maxResults});
+    const rows = [];
+    for (const item of items) {
+      const url = eligible(item);
+      if (!url) continue;
+      const id = crypto.randomUUID();
+      destinations.set(id, item.url);
+      if (destinations.size > 10000) destinations.delete(destinations.keys().next().value);
+      const {title = "", lastVisitTime, visitCount, typedCount} = item;
+      rows.push({id, title, url, lastVisitTime, visitCount, typedCount});
+    }
+    return rows;
+  }
+
+  async function selectHistory(token, newWindow) {
+    const original = destinations.get(token);
+    if (!original) throw Error("stale");
+    const url = eligible({url:original});
+    if (!url) throw Error("ineligible");
+    if (!newWindow) {
+      const matches = (await list()).filter(tab => tab.url === url);
+      const match = matches.find(tab => tab.active) || matches[0];
+      if (match) return focus(match.id, url);
+    }
+    if (native !== port) throw Error("stale");
+    const win = await browser.windows.create({url:original, incognito:false});
+    return focusResult(await browser.windows.get(win.id, {populate:true}));
+  }
+
+  async function focus(token, expectedUrl) {
     const id = [...tokens.keys()].find(key => tokens.get(key) === token);
     if (id === undefined) throw Error("stale");
     const tab = await browser.tabs.get(id);
     const win = await browser.windows.get(tab.windowId);
     if (!eligible(tab) || win.incognito || win.type !== "normal" || native !== port)
       throw Error("ineligible");
+    if (expectedUrl && eligible(tab) !== expectedUrl) throw Error("changed");
     await browser.tabs.update(id, {active:true});
     const current = await browser.tabs.get(id);
     if (!current.active || !eligible(current) || current.windowId !== win.id || native !== port)
@@ -53,6 +86,12 @@ function attachPicker(native) {
     const selected = owner.tabs.find(t => t.active);
     if (owner.incognito || selected?.id !== id || !eligible(selected) || tokens.get(id) !== token)
       throw Error("stale");
+    if (expectedUrl && eligible(selected) !== expectedUrl) throw Error("changed");
+    return focusResult(owner);
+  }
+
+  function focusResult(owner) {
+    if (native !== port || owner.incognito || owner.type !== "normal") throw Error("stale");
     return {selected:true, focus_requested:true, window_id:owner.id,
       window_handle:handle(windows, owner.id), marker:null,
       foxmacs_tagged:!!owner.title?.startsWith(`[ff:${owner.id}] `)};
@@ -62,7 +101,14 @@ function attachPicker(native) {
     if (msg?.type !== "picker") return;
     const reply = {type:"picker-result", request:msg.request, ok:false};
     try {
-      const data = msg.op === "tabs" ? await list() : await focus(msg.token);
+      let data;
+      switch (msg.op) {
+        case "tabs": data = await list(); break;
+        case "focus-tab": data = await focus(msg.token); break;
+        case "history-search": data = await search(msg); break;
+        case "history-select": data = await selectHistory(msg.token, msg.newWindow); break;
+        default: throw Error("unknown operation");
+      }
       if (new TextEncoder().encode(JSON.stringify(data)).length <= 512 * 1024)
         Object.assign(reply, {ok:true, data});
     } catch {

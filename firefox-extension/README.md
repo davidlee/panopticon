@@ -168,9 +168,34 @@ notification; stop the host and extract → "No reply" notification.
 - Active-tab state is mirrored to `browser.storage.session` so suspend
   cycles don't drop the active tab.
 
+## History picker
+
+Grant Firefox's history permission. Every local process with access to the tab
+socket can also search retained browsing history and open results.
+
+```sh
+panopticon history-search --json --start-time 0 --max-results 200 -- "wayland protocol"
+panopticon history-select ID --json
+panopticon history-select ID --new-window --json
+```
+
+Text defaults to empty (recent pages), with at most 4096 characters. Start time
+is Unix milliseconds, default 0. Firefox searches up to 200 candidates per
+profile by default (1–1000). Filtering may yield fewer. The CLI merges by
+descending lastVisitTime and caps the combined list at the requested limit.
+Rows contain id, title, url and available lastVisitTime (Unix ms), visitCount
+and typedCount. Group by url like live tabs, keeping the first history row.
+Each profile retains the last 10,000 returned handles until disconnect.
+
+Selection prefers an active eligible tab with the same redacted URL in that
+profile, then any eligible match. Otherwise it opens the original URL including
+query and fragment in a new window. --new-window always opens the original.
+Both return the focus-tab response. The same size and timeout limits apply.
+Search traffic bypasses capture. Activation follows normal capture rules.
+
 ## Live tab picker
 
-Pair extension 0.3.2 with a host built from this checkout. The host opens the
+Pair extension 0.3.3 with a host built from this checkout. The host opens the
 socket when the extension sends `picker-ready`. The CLI and host must share
 a private, user-owned `XDG_RUNTIME_DIR`. Other processes running as that user
 can list eligible tab titles and redacted URLs and activate listed tabs.

@@ -30,6 +30,11 @@ def test_picker(tmp_path, monkeypatch):
         assert select.select([host.stdout], [], [], 3)[0]
         msg = protocol.read_message(host.stdout)
         assert msg["op"] == args[0]
+        if args[0] == "history-search":
+            assert msg["text"] == "wayland protocol"
+            assert msg["startTime"] == 0 and msg["maxResults"] == 1
+        if args[0] == "history-select":
+            assert msg["newWindow"] and msg["token"] == "history"
         if args[0] == "focus-tab":
             assert msg["token"] == "token"
         protocol.write_message(host.stdin, dict(type="picker-result", request="late", ok=False))
@@ -65,6 +70,15 @@ def test_picker(tmp_path, monkeypatch):
         result = dict(selected=True, window_id=42, marker=None, foxmacs_tagged=True)
         assert exchange(result, "focus-tab", token) == result
         exchange(None, "focus-tab", token)
+        hits = exchange(
+            [dict(row, id="older", lastVisitTime=1), dict(row, id="history", lastVisitTime=2)],
+            "history-search", "wayland protocol", "--max-results", "1",
+        )
+        assert len(hits) == 1 and hits[0]["url"] == tabs[0]["url"]
+        assert hits[0]["id"] == token.split(".")[0] + ".history"
+        assert exchange(result, "history-select", hits[0]["id"], "--new-window") == result
+        assert cli("history-search", "--start-time", "-1").wait(timeout=3) != 0
+        assert cli("history-search", "--max-results", "0").wait(timeout=3) != 0
     finally:
         host.stdin.close()
         host.wait(timeout=3)

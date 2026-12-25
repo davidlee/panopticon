@@ -63,3 +63,18 @@ Host from b637472 deployed, extension 0.3.4 loaded temporarily.
 
 Still owed: the run without Foxmacs, removal of either extension, and 0.3.4
 signed and installed.
+
+## 2026-12-26: live check without Foxmacs; resolved
+
+The user removed Foxmacs from the system configuration and now installs
+extension 0.3.4 unsigned through nix, so no signing is owed. After a Firefox
+restart:
+
+- all six restored windows held `panopticon/window` and one prefix each, with
+  no tab listing: Panopticon's own prefix, written on connection;
+- a new window held its attribute 0.05 s after orrery first reported it, and
+  its title still had one prefix two seconds later.
+
+Not observed: removing an extension while Firefox runs. A restart drops every
+prefix and Panopticon writes its own again on connection, so nothing depends
+on the answer.

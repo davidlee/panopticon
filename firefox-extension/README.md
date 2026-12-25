@@ -65,6 +65,14 @@ Until the extension is signed, load it as a temporary add-on:
 The temporary add-on persists only until Firefox restarts; reload after
 every restart, or sign the extension for permanent install.
 
+### Install unsigned through Nix
+
+The flake's `firefox-extension` package holds the unsigned `.xpi`, for
+home-manager's `programs.firefox.globalExtensions`. Firefox must be a build
+that honours `xpinstall.signatures.required = false` (Developer Edition,
+Nightly, ESR). Bump `version` in `manifest.json` with each change: Firefox
+checks at startup and installs only a higher version than the one it has.
+
 ### Sign for permanent install
 
 ```bash

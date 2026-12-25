@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import protocol
+from . import handshake, protocol
 from .validate import redact_url
 
 
@@ -116,6 +116,8 @@ class Bridge:
                 with self.lock:
                     protocol.write_message(self.output, payload)
                 result = await future
+                if result.get("ok") is True:
+                    await handshake.link(result.get("data"), os.getppid())
                 writer.write(json.dumps(result, ensure_ascii=False).encode())
                 await writer.drain()
         except (ValueError, KeyError, TypeError, OSError):

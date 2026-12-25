@@ -208,6 +208,14 @@ with 4 MiB total and a two-second CLI deadline. Errors exit nonzero.
 A timed-out focus may already have taken effect.
 
 Firefox selection and a focus request are separate from compositor focus.
-Check foxmacs_tagged, require exactly one Firefox window matching the leading
-`[ff:<window_id>] ` including the space, then verify seat focus. Panopticon
-never sets title prefixes. Older hosts continue capture only.
+Under orrery (`ORRERY_SOCKET` set), the host names each listed or selected
+window before it replies: it writes the row's `window_handle` to the orrery
+window as the attribute `panopticon/window`. Name the compositor window by
+that attribute, for example `orrery focus-window panopticon/window=HANDLE`,
+then verify seat focus. Do not parse the title.
+
+The host finds the window once by the leading `[ff:<window_id>] ` that Foxmacs
+writes, among the windows of its own Firefox process. It writes nothing when
+no window or more than one carries the marker, so a window without Foxmacs's
+prefix has no attribute. A handle is new on each connection of the extension.
+Panopticon never sets title prefixes. Older hosts continue capture only.

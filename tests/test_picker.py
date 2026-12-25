@@ -1,17 +1,39 @@
 """Run the console entry points with a framed Firefox stand-in."""
 
 import json
+import os
 import select
+import socketserver
 import subprocess
 import sys
+import threading
 import time
 
-from panopticon.firefox_host import protocol
+from panopticon.firefox_host import handshake, protocol
+
+
+def orrery(path, windows, calls):
+    """A stand-in for orrery's socket: serves WINDOWS and records each call."""
+
+    class Handler(socketserver.StreamRequestHandler):
+        def handle(self):
+            request = json.loads(self.rfile.readline())
+            calls.append(request)
+            reply = windows if request["cmd"] == "windows" else True
+            self.wfile.write(json.dumps(dict(ok=reply)).encode() + b"\n")
+
+    server = socketserver.UnixStreamServer(str(path), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
 
 
 def test_picker(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.delenv("PANOPTICON_TABS", raising=False)
+    monkeypatch.setenv("ORRERY_SOCKET", str(tmp_path / "orrery.sock"))
+    marked = dict(id="w", pid=os.getpid(), title="[ff:42] page", attributes={})
+    written = []
+    desktop = orrery(tmp_path / "orrery.sock", [marked], written)
     host = subprocess.Popen(
         [sys.executable, "-m", "panopticon.firefox_host", "--root", str(tmp_path)],
         stdin=subprocess.PIPE,
@@ -66,6 +88,9 @@ def test_picker(tmp_path, monkeypatch):
         )
         tabs = exchange([row, dict(row, url="file:///hidden")], "tabs")
         assert len(tabs) == 1 and tabs[0]["url"] == "https://example.org/a"
+        assert written[1:] == [
+            dict(cmd="set-window-attributes", args=["@w", json.dumps({handshake.KEY: "owner"})])
+        ]
         token = tabs[0]["id"]
         result = dict(selected=True, window_id=42, marker=None, foxmacs_tagged=True)
         assert exchange(result, "focus-tab", token) == result
@@ -80,6 +105,7 @@ def test_picker(tmp_path, monkeypatch):
         assert cli("history-search", "--start-time", "-1").wait(timeout=3) != 0
         assert cli("history-search", "--max-results", "0").wait(timeout=3) != 0
     finally:
+        desktop.shutdown()
         host.stdin.close()
         host.wait(timeout=3)
     assert cli("focus-tab", token).wait(timeout=3) != 0

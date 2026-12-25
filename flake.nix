@@ -36,6 +36,26 @@
         meta.mainProgram = "panopticon-desktop";
       };
 
+      # The unsigned extension, laid out as home-manager's
+      # programs.firefox.globalExtensions expects (path and `addonId`). Only a
+      # Firefox with xpinstall.signatures.required off takes it, and it
+      # upgrades only when the manifest's version goes up.
+      firefox-extension = let
+        manifest = builtins.fromJSON (builtins.readFile ./firefox-extension/manifest.json);
+        addonId = manifest.browser_specific_settings.gecko.id;
+      in
+        pkgs.runCommand "panopticon-firefox-extension-${manifest.version}" {
+          nativeBuildInputs = [pkgs.zip];
+          passthru = {inherit addonId;};
+        } ''
+          # {ec8030f7-…} is Firefox's own application ID.
+          dir="$out/share/mozilla/extensions/{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"
+          mkdir -p "$dir"
+          cd ${./firefox-extension}
+          # Store files have a fixed mtime and -X drops the rest: reproducible.
+          find . -type f ! -name README.md | sort | TZ=UTC zip -X "$dir/${addonId}.xpi" -@
+        '';
+
       doctrine-pkg = doctrine.packages.${system}.default;
 
       # Project tools injected into each jail so agents can run the same
@@ -60,6 +80,7 @@
       packages = {
         default = panopticon;
         panopticon = panopticon;
+        inherit firefox-extension;
 
         # The same `projectPkgs` the jails and the devshell get, as one
         # package: dev-envs jails and forms take it, and so does oubliette's

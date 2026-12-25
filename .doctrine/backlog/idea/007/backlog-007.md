@@ -51,3 +51,15 @@ check, then 0.3.4 signed and installed:
   its title holds one prefix;
 - without Foxmacs: the same, from Panopticon's prefix alone;
 - what a prefix does when the extension that set it is removed.
+
+## 2026-12-26: live check with Foxmacs present
+
+Host from b637472 deployed, extension 0.3.4 loaded temporarily.
+
+- all five windows held `panopticon/window` and one prefix each;
+- a window opened with `firefox --new-window` held its attribute 0.06 s after
+  orrery first reported it (0.23 s after the command), with no tab listing;
+- the handles matched those of a later `panopticon tabs`.
+
+Still owed: the run without Foxmacs, removal of either extension, and 0.3.4
+signed and installed.

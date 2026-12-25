@@ -33,3 +33,21 @@ Still open here:
 - a window gets its attribute at the first listing after it opens. Writing at
   creation needs the extension to report new windows to the host;
 - `history-select --new-window` can reply before Foxmacs writes the prefix.
+
+## 2026-12-26: the extension marks and reports windows (0.3.4, unreleased)
+
+Pairing chosen with the user: Panopticon writes the same `[ff:N] ` prefix as
+Foxmacs on each normal, non-private window that lacks it. Two writers of one
+text cannot undo each other, and nobody clears, which avoids the loss that
+IMP-008's probe found. The extension reports each window at connection and at
+creation (`picker-windows`); the host retries the handshake for two seconds
+because orrery sees the title after Firefox sets it.
+
+Tested: the host side (`tests/test_firefox_handshake.py`, `tests/test_picker.py`).
+Not tested: the extension's code, which has no test harness. It needs a live
+check, then 0.3.4 signed and installed:
+
+- with Foxmacs: a new window gets its attribute without a tab listing, and
+  its title holds one prefix;
+- without Foxmacs: the same, from Panopticon's prefix alone;
+- what a prefix does when the extension that set it is removed.

@@ -52,7 +52,13 @@ class Bridge:
             self.worker = threading.Thread(target=self.serve, daemon=True)
             self.worker.start()
             self.ready.wait(timeout=1)
-        elif self.loop and not self.loop.is_closed() and isinstance(msg.get("request"), str):
+        elif self.loop is None or self.loop.is_closed():
+            return
+        elif msg.get("type") == "picker-windows":
+            # The extension has just marked these windows: wait for orrery to see it.
+            naming = handshake.link(msg.get("windows"), os.getppid(), attempts=10)
+            asyncio.run_coroutine_threadsafe(naming, self.loop)
+        elif isinstance(msg.get("request"), str):
             self.loop.call_soon_threadsafe(self.resolve, msg)
 
     def resolve(self, msg):

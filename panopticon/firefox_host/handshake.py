@@ -24,15 +24,17 @@ def handles(data):
     return {
         row["window_id"]: row["window_handle"]
         for row in rows
-        if "window_id" in row and "window_handle" in row
+        if isinstance(row, dict)
+        and type(row.get("window_id")) is int
+        and isinstance(row.get("window_handle"), str)
     }
 
 
 def links(windows, pid, handles):
-    """Orrery window id to handle, for each window to write.
+    """Orrery window id to handle, for each handle whose window is found.
 
-    A handle is linked when exactly one of PID's windows carries its marker;
-    a page can print a marker, so two matches name no window.
+    A window is found when exactly one of PID's windows carries the handle's
+    marker; a page can print a marker, so two matches name no window.
     """
     result = {}
     for browser_id, handle in handles.items():
@@ -42,7 +44,7 @@ def links(windows, pid, handles):
             for window in windows
             if window.get("pid") == pid and (window.get("title") or "").startswith(marker)
         ]
-        if len(marked) == 1 and marked[0].get("attributes", {}).get(KEY) != handle:
+        if len(marked) == 1:
             result[marked[0]["id"]] = handle
     return result
 
@@ -58,15 +60,27 @@ async def call(path, cmd, *args):
         writer.close()
 
 
-async def link(data, pid):
-    """Write each handle in DATA to its window. Never fails: the picker goes on."""
+async def link(data, pid, attempts=1, pause=0.2):
+    """Write each handle in DATA to its window. Never fails: the picker goes on.
+
+    Orrery learns of a marker some time after Firefox sets it, so a caller
+    that reports a new window asks for several ATTEMPTS, PAUSE seconds apart.
+    """
     try:
         path = os.environ["ORRERY_SOCKET"]
         wanted = handles(data)
-        if not wanted:
-            return
-        async with asyncio.timeout(0.5):
-            for window, handle in links(await call(path, "windows"), pid, wanted).items():
-                await call(path, "set-window-attributes", "@" + window, json.dumps({KEY: handle}))
+        for attempt in range(attempts if wanted else 0):
+            if attempt:
+                await asyncio.sleep(pause)
+            async with asyncio.timeout(0.5):
+                windows = await call(path, "windows")
+                found = links(windows, pid, wanted)
+                held = {window["id"]: window.get("attributes", {}).get(KEY) for window in windows}
+                for window, handle in found.items():
+                    if held[window] != handle:
+                        payload = json.dumps({KEY: handle})
+                        await call(path, "set-window-attributes", "@" + window, payload)
+            if len(found) == len(wanted):
+                return
     except _ERRORS:
         pass

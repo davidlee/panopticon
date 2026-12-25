@@ -35,36 +35,64 @@ def test_an_ambiguous_or_missing_marker_links_nothing():
     assert handshake.links([window("a", "Page [ff:7] ")], PID, {7: "h7"}) == {}
 
 
-def test_a_window_that_holds_its_handle_is_not_written_again():
-    held = [window("a", "[ff:7] Page", **{handshake.KEY: "h7"})]
-    assert handshake.links(held, PID, {7: "h7"}) == {}
-    assert handshake.links(held, PID, {7: "new"}) == {"a": "new"}
+def test_handles_ignore_rows_that_are_not_a_window_and_a_handle():
+    rows = [dict(window_id="7", window_handle="h"), dict(window_id=7, window_handle=7), "row", None]
+    assert handshake.handles(rows) == {}
+    assert handshake.handles(None) == {}
 
 
-def serve(tmp_path, windows, calls):
+def desktop(tmp_path, monkeypatch, *listings):
+    """Serve each of LISTINGS to one `windows` query, the last one from then on.
+
+    Returns a function that runs a coroutine beside the server, then gives the
+    attribute writes it received.
+    """
+    monkeypatch.setenv("ORRERY_SOCKET", str(tmp_path / "orrery.sock"))
+    queue, writes = list(listings), []
+
     async def handle(reader, writer):
         request = json.loads(await reader.readline())
-        calls.append(request)
-        reply = windows if request["cmd"] == "windows" else True
+        reply = True
+        if request["cmd"] == "windows":
+            reply = queue.pop(0) if len(queue) > 1 else queue[0]
+        else:
+            writes.append(request)
         writer.write(json.dumps(dict(ok=reply)).encode() + b"\n")
         await writer.drain()
         writer.close()
 
-    return asyncio.start_unix_server(handle, path=tmp_path / "orrery.sock")
+    async def beside(coroutine):
+        async with await asyncio.start_unix_server(handle, path=tmp_path / "orrery.sock"):
+            await coroutine
+        return writes
+
+    return lambda coroutine: asyncio.run(beside(coroutine))
+
+
+SELECTION = dict(window_id=7, window_handle="h7")
+WRITE = dict(cmd="set-window-attributes", args=["@a", json.dumps({handshake.KEY: "h7"})])
 
 
 def test_link_writes_the_attribute_by_window_id(tmp_path, monkeypatch):
-    monkeypatch.setenv("ORRERY_SOCKET", str(tmp_path / "orrery.sock"))
-    calls = []
+    run = desktop(tmp_path, monkeypatch, [window("a", "[ff:7] Page")])
+    assert run(handshake.link(SELECTION, PID)) == [WRITE]
 
-    async def run():
-        async with await serve(tmp_path, [window("a", "[ff:7] Page")], calls):
-            await handshake.link(dict(window_id=7, window_handle="h7"), PID)
 
-    asyncio.run(run())
-    assert calls[1:] == [
-        dict(cmd="set-window-attributes", args=["@a", json.dumps({handshake.KEY: "h7"})])
-    ]
+def test_a_window_that_holds_its_handle_is_not_written_again(tmp_path, monkeypatch):
+    held = [window("a", "[ff:7] Page", **{handshake.KEY: "h7"})]
+    assert desktop(tmp_path, monkeypatch, held)(handshake.link(SELECTION, PID)) == []
+    stale = [window("a", "[ff:7] Page", **{handshake.KEY: "old"})]
+    assert desktop(tmp_path, monkeypatch, stale)(handshake.link(SELECTION, PID)) == [WRITE]
+
+
+def test_link_waits_for_a_marker_that_orrery_has_yet_to_see(tmp_path, monkeypatch):
+    run = desktop(tmp_path, monkeypatch, [window("a", "Page")], [window("a", "[ff:7] Page")])
+    assert run(handshake.link(SELECTION, PID, attempts=3, pause=0)) == [WRITE]
+
+
+def test_link_gives_up_on_a_marker_that_never_comes(tmp_path, monkeypatch):
+    run = desktop(tmp_path, monkeypatch, [window("a", "Page")])
+    assert run(handshake.link(SELECTION, PID, attempts=3, pause=0)) == []
 
 
 def test_link_is_silent_without_orrery(tmp_path, monkeypatch):

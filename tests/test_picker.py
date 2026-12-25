@@ -92,6 +92,16 @@ def test_picker(tmp_path, monkeypatch):
             dict(cmd="set-window-attributes", args=["@w", json.dumps({handshake.KEY: "owner"})])
         ]
         token = tabs[0]["id"]
+        marked.update(id="v", title="[ff:43] new window")
+        opened = dict(window_id=43, window_handle="opened")
+        protocol.write_message(host.stdin, dict(type="picker-windows", windows=[opened]))
+        for _ in range(300):
+            if len(written) > 3:
+                break
+            time.sleep(0.01)
+        assert written[3:] == [
+            dict(cmd="set-window-attributes", args=["@v", json.dumps({handshake.KEY: "opened"})])
+        ]
         result = dict(selected=True, window_id=42, marker=None, foxmacs_tagged=True)
         assert exchange(result, "focus-tab", token) == result
         exchange(None, "focus-tab", token)

@@ -8,11 +8,28 @@ function attachPicker(native) {
   }
   const forgetTab = id => tokens.delete(id);
   const forgetWindow = id => windows.delete(id);
+  // Mark a window as Foxmacs does, unless it is marked, and have the host name
+  // it in orrery. Both write the same text, so neither undoes the other.
+  async function announce({id}) {
+    try {
+      const win = await browser.windows.get(id);
+      if (win.incognito || win.type !== "normal" || native !== port) return;
+      const marker = `[ff:${id}] `;
+      if (!win.title?.startsWith(marker))
+        await browser.windows.update(id, {titlePreface:marker});
+      native.postMessage({type:"picker-windows",
+        windows:[{window_id:id, window_handle:handle(windows, id)}]});
+    } catch {
+      // A window that closed, or a port that went away: nothing to name.
+    }
+  }
   browser.tabs.onRemoved.addListener(forgetTab);
   browser.windows.onRemoved.addListener(forgetWindow);
+  browser.windows.onCreated.addListener(announce);
   native.onDisconnect.addListener(() => {
     browser.tabs.onRemoved.removeListener(forgetTab);
     browser.windows.onRemoved.removeListener(forgetWindow);
+    browser.windows.onCreated.removeListener(announce);
   });
 
   function eligible(tab) {
@@ -117,4 +134,5 @@ function attachPicker(native) {
     if (native === port) native.postMessage(reply);
   });
   native.postMessage({type:"picker-ready"});
+  browser.windows.getAll({windowTypes:["normal"]}).then(all => all.forEach(announce), () => {});
 }

@@ -195,7 +195,7 @@ Search traffic bypasses capture. Activation follows normal capture rules.
 
 ## Live tab picker
 
-Pair extension 0.3.3 with a host built from this checkout. The host opens the
+Pair extension 0.3.4 with a host built from this checkout. The host opens the
 socket when the extension sends `picker-ready`. The CLI and host must share
 a private, user-owned `XDG_RUNTIME_DIR`. Other processes running as that user
 can list eligible tab titles and redacted URLs and activate listed tabs.
@@ -208,14 +208,21 @@ with 4 MiB total and a two-second CLI deadline. Errors exit nonzero.
 A timed-out focus may already have taken effect.
 
 Firefox selection and a focus request are separate from compositor focus.
-Under orrery (`ORRERY_SOCKET` set), the host names each listed or selected
-window before it replies: it writes the row's `window_handle` to the orrery
-window as the attribute `panopticon/window`. Name the compositor window by
-that attribute, for example `orrery focus-window panopticon/window=HANDLE`,
-then verify seat focus. Do not parse the title.
+Under orrery (`ORRERY_SOCKET` set), the host names each window: it writes the
+window's `window_handle` to the orrery window as the attribute
+`panopticon/window`. Name the compositor window by that attribute, for example
+`orrery focus-window panopticon/window=HANDLE`, then verify seat focus. Do not
+parse the title.
 
-The host finds the window once by the leading `[ff:<window_id>] ` that Foxmacs
-writes, among the windows of its own Firefox process. It writes nothing when
-no window or more than one carries the marker, so a window without Foxmacs's
-prefix has no attribute. A handle is new on each connection of the extension.
-Panopticon never sets title prefixes. Older hosts continue capture only.
+The host finds the window once by a leading `[ff:<window_id>] ` in its title,
+among the windows of its own Firefox process. It writes nothing when no
+window or more than one carries the marker. A handle is new on each connection
+of the extension.
+
+From 0.3.4 the extension sets that marker as a title prefix on each normal,
+non-private window that lacks it, when it connects and when a window opens,
+and reports the window to the host (`picker-windows`). Foxmacs writes the same
+text, so the two coexist and neither clears the other's. The host also names
+windows before each `tabs`, `focus-tab` and `history-select` reply, which is
+all that extension 0.3.3 gets. The prefix stays in the title. Older hosts
+continue capture only.

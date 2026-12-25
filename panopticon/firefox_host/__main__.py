@@ -105,7 +105,7 @@ def run_loop(
             continue
         if msg is None:
             return
-        if msg.get("type") in ("picker-ready", "picker-result"):
+        if msg.get("type") in ("picker-ready", "picker-result", "picker-windows"):
             if bridge:
                 try:
                     bridge.receive(msg)
